@@ -165,10 +165,10 @@ def test_a_single_click_highlights_the_row_and_opens_nothing_and_hiding_drops_th
     qtbot.mouseClick(view.table.viewport(), Qt.MouseButton.LeftButton, pos=cell_centre(view, 0))
     assert build_window.opened == []
     assert view.isVisible()
-    assert view.highlighted_url == view.entries[0].url
+    assert view.highlighted_urls == {view.entries[0].url}
     assert view.table.item(0, 0).background().color() != view.table.item(1, 0).background().color()
     view.hide()
-    assert view.highlighted_url is None
+    assert view.highlighted_urls == set()
 
 
 def test_a_double_click_below_the_last_row_opens_nothing(view, qtbot, build_window):
@@ -213,6 +213,32 @@ def test_marking_is_remembered_through_remember_row_seen(view, qtbot, build_wind
     assert (marked_row.url, seen) == (view.entries[0].url, True)
 
 
+def click(view: window.ChangesWindow, qtbot: QtBot, row_index: int, modifier: Qt.KeyboardModifier) -> None:
+    """Left-click a row with a modifier key held."""
+    qtbot.mouseClick(view.table.viewport(), Qt.MouseButton.LeftButton, modifier, cell_centre(view, row_index))
+
+
+@pytest.mark.parametrize("modifier", [Qt.KeyboardModifier.ControlModifier, Qt.KeyboardModifier.ShiftModifier])
+def test_a_right_click_copies_the_url_of_every_highlighted_row_in_table_order(build_window, qtbot, modifier):
+    view = build_window([*ROWS, row("#9", at="2026-01-03T00:00:00.000000Z")])
+    view.show()
+    urls = [entry.url for entry in view.entries]
+    # Clicked last row first, so the copied order is shown to be the table's rather than the clicks'.
+    click(view, qtbot, 2, Qt.KeyboardModifier.NoModifier)
+    click(view, qtbot, 0, modifier)
+    wanted = urls if modifier == Qt.KeyboardModifier.ShiftModifier else [urls[0], urls[2]]
+    choose(right_click_menu(view, qtbot, 0), f"Copy {len(wanted)} URLs")
+    assert QApplication.clipboard().text() == "\n".join(wanted)
+
+
+def test_a_right_click_outside_the_highlighted_rows_copies_only_the_row_under_it(view, qtbot):
+    view.show()
+    click(view, qtbot, 0, Qt.KeyboardModifier.NoModifier)
+    choose(right_click_menu(view, qtbot, 1), "Copy URL")
+    assert QApplication.clipboard().text() == view.entries[1].url
+    assert view.highlighted_urls == {view.entries[1].url}
+
+
 def test_review_in_the_default_ide_is_named_after_it_and_the_others_sit_in_a_submenu_for_a_pull_request_only(
     build_window, qtbot, monkeypatch
 ):
@@ -224,6 +250,7 @@ def test_review_in_the_default_ide_is_named_after_it_and_the_others_sit_in_a_sub
     assert offered == {
         "Mark unseen": True,
         "Open on GitHub": True,
+        "Copy URL": False,
         "Review in VS Code": False,
         "Review in other IDE": False,
         "Open worktree dir": False,

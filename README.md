@@ -47,8 +47,9 @@ amber for anything else unread, green when there is nothing to do, and grey when
 
 In the changes window:
 
-- Double-click a row to open it on GitHub. Right-click a row to mark it seen or unseen, review it in an IDE, or remove
-  the worktree a review made.
+- Double-click a row to open it on GitHub. Right-click a row to mark it seen or unseen, copy its URL, review it in an
+  IDE, or remove the worktree a review made.
+- Hold Ctrl or Shift and click to highlight several rows. The right-click menu then copies all their URLs, one per line.
 - Click a heading to sort. Use the buttons at the bottom to filter, and Ctrl+F to search every column.
 - The **Account** column names which of your GitHub accounts found each row. With two or more accounts, a list at the
   bottom shows just one account's rows. A review in an IDE clones and checks out as that account, so a private
