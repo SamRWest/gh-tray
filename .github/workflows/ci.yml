@@ -52,7 +52,7 @@ jobs:
       # the toolkit wants a few of the desktop's libraries even when drawing to memory.
       - name: Install the desktop entry validator and the toolkit's libraries
         if: matrix.os == 'ubuntu-latest'
-        run: sudo apt-get install -y desktop-file-utils libegl1 libxkbcommon0 libxcb-cursor0
+        run: sudo apt-get update && sudo apt-get install -y desktop-file-utils libegl1 libxkbcommon0 libxcb-cursor0
 
       - name: Run the tests
         run: uv run poe test

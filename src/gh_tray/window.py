@@ -252,8 +252,10 @@ class ChangesWindow(QWidget):
         # None rather than a sentinel time: a monotonic clock has no fixed zero, so no number safely means "never".
         self.shown_at = 0.0
         self.dismissed_at: float | None = None
-        # The row last clicked, by URL so it survives sorting and refilling.
-        self.highlighted_url: str | None = None
+        # The rows clicked, by URL so they survive sorting and refilling.
+        self.highlighted_urls: set[str] = set()
+        # The row a Shift+click measures its range from.
+        self.anchor_url: str | None = None
         # Shown beside the settings to preview a change, without the focus, and put away when they close.
         self.previewing = False
         # Some desktops, GNOME included, hold the window's activation for a whole drag, so losing it then is not
@@ -581,7 +583,7 @@ class ChangesWindow(QWidget):
             }
             # A finished pull request's row sits on a wash of its status colour, so it reads as done at a glance.
             background = row_background(entry, self.inks)
-            if entry.url == self.highlighted_url:
+            if entry.url in self.highlighted_urls:
                 background = highlight
             for column in range(len(COLUMNS)):
                 colour = inks.get(column) or ink(self.inks, entry.colour)
@@ -594,11 +596,22 @@ class ChangesWindow(QWidget):
                 item.setBackground(QBrush(QColor(background)) if background else QBrush())
 
     def on_cell_clicked(self, row: int, _column: int) -> None:
-        """Highlight the row that was clicked.
+        """Highlight the clicked row; Ctrl adds or drops it, and Shift takes every row from the last one clicked.
 
         :param row: which row was clicked
         """
-        self.highlighted_url = self.entries[row].url if 0 <= row < len(self.entries) else None
+        urls = [entry.url for entry in self.entries]
+        modifiers = QGuiApplication.keyboardModifiers()
+        if not 0 <= row < len(urls):
+            self.highlighted_urls, self.anchor_url = set(), None
+        elif modifiers & Qt.KeyboardModifier.ShiftModifier and self.anchor_url in urls:
+            first, last = sorted((urls.index(self.anchor_url), row))
+            self.highlighted_urls = set(urls[first : last + 1])
+        elif modifiers & Qt.KeyboardModifier.ControlModifier:
+            self.highlighted_urls ^= {urls[row]}
+            self.anchor_url = urls[row]
+        else:
+            self.highlighted_urls, self.anchor_url = {urls[row]}, urls[row]
         self.paint()
 
     def on_cell_double_clicked(self, row: int, _column: int) -> None:
@@ -624,6 +637,9 @@ class ChangesWindow(QWidget):
         ):
             row = self.table.rowAt(int(event.position().y()))
             if 0 <= row < len(self.entries):
+                # A right click outside the highlighted rows moves the highlight, so the menu's target is plain.
+                if self.entries[row].url not in self.highlighted_urls:
+                    self.on_cell_clicked(row, 0)
                 self.row_menu(self.entries[row]).popup(event.globalPosition().toPoint())
             return True
         if event.type() == QEvent.Type.Resize:
@@ -631,9 +647,10 @@ class ChangesWindow(QWidget):
         return super().eventFilter(watched, event)
 
     def row_menu(self, entry: Row) -> QMenu:
-        """Return a row's menu: mark it seen or unseen, open it on GitHub, review it in an IDE, or remove worktrees.
+        """Return a row's menu: mark it seen or unseen, open it on GitHub, copy URLs, review it, or remove worktrees.
 
-        Reviewing in the default IDE, named after the settings, takes one click; the other IDEs sit in a submenu.
+        Copying takes every highlighted row; the rest act on the row that was right-clicked. Reviewing in the
+        default IDE, named after the settings, takes one click; the other IDEs sit in a submenu.
         :param entry: the row that was right-clicked
         """
         settings = load_config()
@@ -643,6 +660,12 @@ class ChangesWindow(QWidget):
         menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         menu.addAction("Mark unseen" if entry.seen else "Mark seen", lambda: self.toggle_seen(entry))
         menu.addAction("Open on GitHub", lambda: self.open(entry.url)).setEnabled(bool(entry.url))
+        urls = self.highlighted_in_order()
+        copy = menu.addAction(
+            f"Copy {len(urls)} URLs" if len(urls) > 1 else "Copy URL",
+            lambda: QGuiApplication.clipboard().setText("\n".join(urls)),
+        )
+        copy.setEnabled(bool(urls))
         if default:
             review = menu.addAction(f"Review in {ide_name(default)}", lambda: self.review(entry, default))
             review.setEnabled(reviewable)
@@ -660,6 +683,11 @@ class ChangesWindow(QWidget):
         remove_all = menu.addAction("Remove all local worktrees", self.remove_all_asked.emit)
         remove_all.setEnabled(bool(review_worktrees(checkout_folder)))
         return menu
+
+    def highlighted_in_order(self) -> list[str]:
+        """Return the URL of every highlighted row that has one, once each, in the order the table shows them."""
+        urls = (entry.url for entry in self.entries if entry.url in self.highlighted_urls)
+        return list(dict.fromkeys(filter(None, urls)))
 
     def toggle_seen(self, entry: Row) -> None:
         """Mark a row seen, or unseen again, wherever it now sits; a row gone since its menu opened is left alone.
@@ -1179,7 +1207,7 @@ class ChangesWindow(QWidget):
 
         :param event: the hiding
         """
-        self.highlighted_url = None
+        self.highlighted_urls, self.anchor_url = set(), None
         self.previewing = False
         super().hideEvent(event)
 
