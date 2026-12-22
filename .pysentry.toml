@@ -1,0 +1,10 @@
+version = 1
+
+# Suppressions for vulnerabilities that cannot currently be fixed by upgrading.
+# pysentry does not read configuration from pyproject.toml, so its configuration lives here.
+[ignore]
+# Advisories with no patched release available. Listed under while_no_fix so they re-surface
+# automatically once a patched version ships on PyPI:
+#   GHSA-rr9w-vmjp-9cg9 - pillow ImageMath INT32_MIN / -1 divide trap on mode-I TIFF images;
+#                         gh-tray only draws in-memory RGBA tray icons and uses pillow >= 13.0.0.
+while_no_fix = ["GHSA-rr9w-vmjp-9cg9"]
